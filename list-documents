@@ -14,43 +14,46 @@ else
   DOCUMENT_PATH="$1"
 fi
 curl -s -f -G "$URL/curators/$CURATOR/queries/ls" --data-urlencode "path=$DOCUMENT_PATH" |
-jq --arg document_path "$DOCUMENT_PATH" '
-{
-  items: [
-    (
-      .documents[] | . as $document |
-      (.name, .properties.aliases[]?) | {
-        uid: $document.path,
-        title: .,
-        arg: $document.name,
-        variables: (
-          {
-            DOCUMENT_NAME: $document.name,
-            DOCUMENT_PATH: $document.path,
-            DOCUMENT_SNIPPET: $document.sortable_title
-          }
-          + (if $document.properties.omnifocus
-             then {OMNIFOCUS_URL: $document.properties.omnifocus}
-             else {}
-             end)
-          + (if $document.properties.e_mail
-             then {EMAIL: $document.properties.e_mail}
-             else {}
-             end)
-        )
-      }
-    ),
-    (
-      .folders[] | {
-        uid: (if ($document_path | length) > 0 then "\($document_path)/\(.)" else . end),
-        title: .,
-        arg: (if ($document_path | length) > 0 then "\($document_path)/\(.)" else . end),
-        icon: {
-          type: "filetype",
-          path: "public.folder"
+jq -n --arg document_path "$DOCUMENT_PATH" '
+# On a query error (HTTP 40x) curl -f outputs nothing; treat that as no results.
+(try input catch {}) as $response |
+[
+  (
+    ($response.documents // [])[] | . as $document |
+    (.name, .properties.aliases[]?) | {
+      uid: $document.path,
+      title: .,
+      arg: $document.name,
+      variables: (
+        {
+          DOCUMENT_NAME: $document.name,
+          DOCUMENT_PATH: $document.path,
+          DOCUMENT_SNIPPET: $document.sortable_title
         }
+        + (if $document.properties.omnifocus
+           then {OMNIFOCUS_URL: $document.properties.omnifocus}
+           else {}
+           end)
+        + (if $document.properties.e_mail
+           then {EMAIL: $document.properties.e_mail}
+           else {}
+           end)
+      )
+    }
+  ),
+  (
+    ($response.folders // [])[] | {
+      uid: (if ($document_path | length) > 0 then "\($document_path)/\(.)" else . end),
+      title: .,
+      arg: (if ($document_path | length) > 0 then "\($document_path)/\(.)" else . end),
+      icon: {
+        type: "filetype",
+        path: "public.folder"
       }
-    )
-  ]
+    }
+  )
+] |
+{
+  items: (if length == 0 then [{ title: "No results", valid: false }] else . end)
 }
 '

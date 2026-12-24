@@ -12,14 +12,16 @@ else
   DOCUMENT_NAME="$1"
 fi
 init_active_curator
-curl -s -f -G "$URL/curators/$CURATOR/queries/links" --data-urlencode "document=$DOCUMENT_NAME" | jq '
+curl -s -f -G "$URL/curators/$CURATOR/queries/links" --data-urlencode "document=$DOCUMENT_NAME" | jq -n '
+# On a query error (HTTP 40x) curl -f outputs nothing; treat that as no results.
+(try input catch {}) as $response |
 {
   items: (
-    if (.items | length) == 0 then
-      [{ title: "No results" }]
+    if ($response.items | length) == 0 then
+      [{ title: "No results", valid: false }]
     else
       [
-        .items[] | {
+        $response.items[] | {
           uid: .url,
           title: .name,
           arg: .url,
